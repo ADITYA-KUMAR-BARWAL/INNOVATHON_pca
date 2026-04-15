@@ -20,7 +20,7 @@ class MainWindow(QMainWindow):
 
         # Core modules
         self.kin = StewartKinematics()
-        self.serial = SerialComm(port="COM4", baud=9600)
+        self.serial = SerialComm(port="COM4", baud=115200)
 
         # Widgets
         self.panel = ControlPanel()
@@ -50,6 +50,7 @@ class MainWindow(QMainWindow):
         # Wire signals
         self.panel.poseChanged.connect(self._on_pose)
         self.panel.geometryChanged.connect(self._on_geometry)
+        self.panel.manualServoOverride.connect(self._on_manual_servo)
 
         # Initial computation
         self._on_pose(0, 0, 0, 0, 0, 0)
@@ -89,7 +90,13 @@ class MainWindow(QMainWindow):
         angles, base, horns, plat, center, valid = \
             self.kin.inverse_kinematics(x, y, z, roll, pitch, yaw)
 
-        self.view3d.update_platform(base, horns, plat, center, valid)
+        self.view3d.update_platform(
+            base, horns, plat, center, valid,
+            servo_angles=angles,
+            base_angles=self.kin.base_angles_rad,
+            servo_dir=self.kin.servo_dir,
+            horn_length=self.kin.horn_length,
+        )
         self.panel.update_servo_angles(angles, valid)
         self.serial.send_angles(angles.tolist())
 
@@ -120,6 +127,13 @@ class MainWindow(QMainWindow):
             )
         except ValueError as e:
             self.statusBar().showMessage(f"Geometry error: {e}")
+
+    def _on_manual_servo(self, angles):
+        """User manually typed servo angles — send directly to Arduino."""
+        self.serial.send_angles(angles)
+        self.statusBar().showMessage(
+            f"Manual Override: [{', '.join(f'{a:.1f}°' for a in angles)}]"
+        )
 
     def closeEvent(self, event):
         self.serial.disconnect()
